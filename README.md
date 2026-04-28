@@ -20,7 +20,7 @@ graph LR
 
 ## Quick Start
 
-**Prerequisites**: Docker, Node.js 20+
+**Prerequisites**: Docker, [uv](https://docs.astral.sh/uv/), Node.js 20+
 
 ```bash
 # 1. Start PostgreSQL (seeds sample ride-bookings data)
@@ -31,8 +31,8 @@ cp backend/.env.example backend/.env   # then fill in LLM credentials
 
 # 3. Start the backend
 cd backend
-pip install -e .
-uvicorn main:app --reload
+uv sync                          # install deps into .venv
+uv run uvicorn main:app --reload
 
 # 4. Start the frontend (new terminal)
 cd frontend
@@ -54,7 +54,7 @@ Set these environment variables (or populate `.env` in `backend/`):
 | `API_KEY` | No | Require `X-API-Key` header on all requests |
 | `AGENT_MAX_RETRIES` | No | SQL fix attempts before giving up (default: `1`) |
 
-For production deployment (Azure Key Vault, OpenTelemetry, Docker), see `backend/PRODUCTION_CHECKLIST.md`.
+For production deployment (Azure Key Vault, OpenTelemetry, Docker), see [docs/production-checklist.md](docs/production-checklist.md).
 
 ## Documentation
 
@@ -70,7 +70,7 @@ For production deployment (Azure Key Vault, OpenTelemetry, Docker), see `backend
 | Layer | Technology |
 |-------|-----------|
 | Frontend | React 19, Vite, Chart.js |
-| Backend | FastAPI, Python 3.12+ |
+| Backend | FastAPI, Python 3.14+ (managed by uv) |
 | Agent | LangGraph (StateGraph) |
 | LLM | OpenAI-compatible API |
 | Database | PostgreSQL via AsyncPG |

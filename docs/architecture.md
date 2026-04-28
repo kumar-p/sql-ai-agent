@@ -36,13 +36,14 @@ graph TB
 | Layer | Technology |
 |-------|-----------|
 | Frontend | React 19, Vite, Chart.js |
-| Backend | FastAPI 0.136+, Python 3.12+ |
+| Backend | FastAPI 0.136+, Python 3.14+ |
 | Agent orchestration | LangGraph 0.3+ |
 | LLM client | OpenAI SDK (OpenAI-compatible endpoint) |
 | Database driver | AsyncPG 0.31+ |
 | Database | PostgreSQL |
 | Observability | OpenTelemetry + Structlog |
 | Secret management | Env vars (dev) / Azure Key Vault (prod) |
+| Python tooling | uv (dependency management + virtualenv) |
 | Containerization | Docker + docker-compose |
 
 ## Repository Layout
