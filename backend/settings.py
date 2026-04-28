@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import AnyHttpUrl, PostgresDsn
 from pydantic_settings import (
     BaseSettings,
@@ -35,12 +37,15 @@ class Settings(BaseSettings):
     rate_limit_query: str = "10/minute"
     rate_limit_schema: str = "60/minute"
 
+    # Agent behaviour
+    agent_max_retries: int = 1
+
     # OpenTelemetry — exporter is swappable via OTEL_EXPORTER env var
-    otel_exporter: str = "console"
+    otel_exporter: Literal["console", "azure"] = "console"
     otel_service_name: str = "sql-data-agent"
     applicationinsights_connection_string: str | None = None
     # Secret store — backend is swappable via SECRET_STORE env var
-    secret_store: str = "env"
+    secret_store: Literal["env", "azure"] = "env"
     azure_key_vault_url: str | None = None
 
     @classmethod

@@ -23,7 +23,9 @@ def configure_telemetry(
     """
     resource = Resource(attributes={SERVICE_NAME: service_name})
     provider = TracerProvider(resource=resource)
-    provider.add_span_processor(BatchSpanProcessor(_build_exporter(exporter_type, **kwargs)))
+    provider.add_span_processor(
+        BatchSpanProcessor(_build_exporter(exporter_type, **kwargs))
+    )
     trace.set_tracer_provider(provider)
 
     from opentelemetry.instrumentation.asyncpg import AsyncPGInstrumentor

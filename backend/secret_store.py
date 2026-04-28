@@ -3,8 +3,11 @@ from __future__ import annotations
 import os
 from typing import Any, Protocol
 
+import structlog
 from pydantic.fields import FieldInfo
 from pydantic_settings import PydanticBaseSettingsSource
+
+log = structlog.get_logger()
 
 
 class SecretStore(Protocol):
@@ -43,7 +46,8 @@ class AzureKeyVaultSecretStore:
             return self._client.get_secret(key.replace("_", "-").lower()).value
         except ResourceNotFoundError:
             return None
-        except Exception:
+        except Exception as exc:
+            log.warning("key_vault_get_failed", key=key, error=str(exc))
             return None
 
 

@@ -1,9 +1,12 @@
 import asyncpg
+import time
 from typing import Any
 
 from settings import settings
 
 _pool: asyncpg.Pool | None = None
+_schema_cache: tuple[float, dict] | None = None
+_SCHEMA_TTL = 300  # seconds; schema rarely changes in production
 
 
 async def get_pool() -> asyncpg.Pool:
@@ -18,10 +21,11 @@ async def get_pool() -> asyncpg.Pool:
 
 
 async def close_pool() -> None:
-    global _pool
+    global _pool, _schema_cache
     if _pool is not None:
         await _pool.close()
         _pool = None
+    _schema_cache = None
 
 
 async def _fetch_column_rows():
@@ -47,7 +51,17 @@ async def get_schema() -> dict[str, list[str]]:
 
 
 async def get_schema_for_agent() -> dict[str, list[tuple[str, str, list[str]]]]:
-    """Return {table: [(col_name, data_type, sample_values), ...]} for SQL generation."""
+    """Return {table: [(col_name, data_type, sample_values), ...]} for SQL generation.
+
+    Result is cached for _SCHEMA_TTL seconds to avoid repeated DB round-trips
+    on every query.
+    """
+    global _schema_cache
+    if _schema_cache is not None:
+        cached_at, cached_schema = _schema_cache
+        if time.monotonic() - cached_at < _SCHEMA_TTL:
+            return cached_schema
+
     col_rows = await _fetch_column_rows()
 
     # Each skeleton row is a mutable list [col_name, data_type, samples]
@@ -67,7 +81,9 @@ async def get_schema_for_agent() -> dict[str, list[tuple[str, str, list[str]]]]:
             continue
 
         # Sample up to 500 rows per table to derive distinct values in Python
-        sample_rows = await (await get_pool()).fetch(f'SELECT * FROM "{table}" LIMIT 500')
+        sample_rows = await (await get_pool()).fetch(
+            f'SELECT * FROM "{table}" LIMIT 500'
+        )
         col_seen: dict[str, set[str]] = {c: set() for c in text_cols}
         for r in sample_rows:
             for col_name in text_cols:
@@ -82,9 +98,11 @@ async def get_schema_for_agent() -> dict[str, list[tuple[str, str, list[str]]]]:
             if name in col_seen:
                 col_entry[2] = sorted(col_seen[name])
 
-    return {
+    result = {
         table: [(c[0], c[1], c[2]) for c in cols] for table, cols in skeleton.items()
     }
+    _schema_cache = (time.monotonic(), result)
+    return result
 
 
 async def execute_query(sql: str) -> tuple[list[str], list[list[Any]]]:
