@@ -15,3 +15,5 @@ wheels/
 # Test caches
 .pytest_cache/
 .deepeval/
+
+.DS_Store
