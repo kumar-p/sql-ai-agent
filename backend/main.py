@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+# noinspection PyProtectedMember
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
@@ -82,7 +83,7 @@ limiter = Limiter(key_func=get_remote_address)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(_app: FastAPI):
     configure_telemetry(
         service_name=settings.otel_service_name,
         exporter_type=settings.otel_exporter,
@@ -90,7 +91,7 @@ async def lifespan(app: FastAPI):
     )
     from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
-    FastAPIInstrumentor.instrument_app(app)
+    FastAPIInstrumentor.instrument_app(_app)
     log.info(
         "startup",
         otel_exporter=settings.otel_exporter,
@@ -106,8 +107,10 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="SQL Data Agent", lifespan=lifespan)
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # ty: ignore[invalid-argument-type]
+# noinspection PyTypeChecker
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(CorrelationIDMiddleware)
+# noinspection PyTypeChecker
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -147,6 +150,7 @@ async def health():
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}")
 
 
+# noinspection PyUnusedLocal
 @app.get("/api/schema", dependencies=[Depends(verify_api_key)])
 @limiter.limit(settings.rate_limit_schema)
 async def schema_endpoint(request: Request):
@@ -159,6 +163,7 @@ async def schema_endpoint(request: Request):
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+# noinspection PyUnusedLocal
 @app.post(
     "/api/query", response_model=QueryResponse, dependencies=[Depends(verify_api_key)]
 )
@@ -187,6 +192,7 @@ if not _DIST.exists():
 if _DIST.exists():
     app.mount("/assets", StaticFiles(directory=_DIST / "assets"), name="static-assets")
 
+    # noinspection PyUnusedLocal
     @app.get("/{full_path:path}", include_in_schema=False)
     async def _spa_fallback(full_path: str):
         return FileResponse(_DIST / "index.html")
