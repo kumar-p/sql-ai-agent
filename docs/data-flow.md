@@ -22,9 +22,13 @@ sequenceDiagram
     Agent->>DB: get_schema_for_agent()
     Note over DB: Checks 300 s in-memory cache
     DB-->>Agent: {table: [(col, type, samples)]}
-    Agent->>Agent: fetch_schema node\nFormats schema text
+    Agent->>Agent: fetch_schema node\nstores schema_raw + compact schema_desc
 
-    Agent->>LLM: SQL_GENERATION prompt\n(schema_desc + question)
+    Agent->>LLM: TABLE_SELECTION prompt\n(compact table list + question)
+    LLM-->>Agent: ["ride_bookings"]
+    Agent->>Agent: select_tables node\nfilters schema_raw → full schema_desc
+
+    Agent->>LLM: SQL_GENERATION prompt\n(scoped schema_desc + question)
     LLM-->>Agent: Raw SQL string
     Agent->>Agent: generate_sql node\nStrip markdown fences & semicolons
 
@@ -94,7 +98,8 @@ sequenceDiagram
 
 | Agent State Field | Set by node | Consumed by node |
 |-------------------|-------------|-----------------|
-| `schema_desc` | `fetch_schema` | `generate_sql`, `fix_sql` |
+| `schema_raw` | `fetch_schema` | `select_tables` |
+| `schema_desc` | `fetch_schema` (compact), `select_tables` (full detail) | `select_tables`, `generate_sql`, `fix_sql` |
 | `sql` | `generate_sql`, `fix_sql` | `execute_sql`, response |
 | `retry_count` | `generate_sql` (→0), `fix_sql` (→+1) | `route_after_execute` |
 | `columns`, `rows` | `execute_sql` | `summarize`, response |

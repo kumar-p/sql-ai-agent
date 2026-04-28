@@ -11,7 +11,7 @@ graph TD
     App --> Sidebar["Sidebar.jsx\nTable list + query history"]
     App --> Main["Main content area"]
 
-    Sidebar --> Tables["Tables section\n(schema from /api/schema)"]
+    Sidebar --> Tables["Tables section\n(click to select/deselect scope)"]
     Sidebar --> History["History section\n(last 30 queries, clickable)"]
 
     Main --> Topbar["Topbar\nDB connection status indicator"]
@@ -42,6 +42,7 @@ All state is managed with React hooks in `App.jsx`. No external state library is
 | `tables` | object | Schema: `{ table_name: [columns] }` |
 | `schemaLoading` | boolean | True while schema is being fetched |
 | `schemaError` | string\|null | Schema fetch error message |
+| `selectedTables` | Set\<string\> | Tables the user has pinned to scope queries; empty = no filter |
 
 **Query object shape:**
 ```js
@@ -66,16 +67,29 @@ Both calls go through Vite's `/api` proxy to `http://localhost:8000`.
 | Function | Method | Endpoint | Returns |
 |----------|--------|----------|---------|
 | `getSchema()` | GET | `/api/schema` | `{ tables: { name: [cols] } }` |
-| `queryAgent(question)` | POST | `/api/query` | `{ sql, columns, rows, summary }` |
+| `queryAgent(question, tableContext?)` | POST | `/api/query` | `{ sql, columns, rows, summary }` |
+
+`tableContext` is `Array.from(selectedTables)` when any tables are selected, or `null` to apply no filter.
 
 ## Key User Flows
+
+### Select tables (optional scope filter)
+```
+User clicks a table row in the Sidebar
+→ toggleTable(name) in App.jsx
+→ selectedTables Set updated (add if absent, remove if present)
+→ Sidebar re-renders: selected rows show accent border + ✓ marker
+→ Header shows "N selected · clear" badge
+→ Selection persists across queries until cleared
+```
 
 ### Submit a question
 ```
 User types question → Enter key or Send button
 → submit(question) in App.jsx
+→ tableContext = selectedTables.size > 0 ? Array.from(selectedTables) : null
 → Clear input, add query stub (loading: true)
-→ POST /api/query
+→ POST /api/query with {question, table_context: tableContext}
 → On success: update query with result data
 → On error: attach error message to query item
 → setLoading(false), scroll thread to bottom

@@ -35,10 +35,14 @@ Defined in `graph/state.py` as a `TypedDict`. Every node receives the full state
 class AgentState(TypedDict):
     # ── Inputs ────────────────────────────────────────────────
     question: str               # user's natural-language question
-    table_context: list[str] | None  # optional table name filter
+    table_context: list[str] | None  # optional table name filter (from UI or API)
 
     # ── fetch_schema ──────────────────────────────────────────
-    schema_desc: str            # formatted schema text for the LLM
+    schema_raw: dict            # full {table: [(col, dtype, samples)]} — for select_tables to filter
+    schema_desc: str            # compact table listing fed to TABLE_SELECTION prompt
+
+    # ── select_tables ─────────────────────────────────────────
+    # (overwrites schema_desc with full detail for selected tables only)
 
     # ── generate_sql / fix_sql ────────────────────────────────
     sql: str                    # current SQL string (generated or fixed)
@@ -64,16 +68,18 @@ def build_graph():
     g = StateGraph(AgentState)
 
     # Register nodes
-    g.add_node("fetch_schema", fetch_schema)
-    g.add_node("generate_sql", generate_sql)
-    g.add_node("execute_sql", execute_sql)
-    g.add_node("fix_sql",     fix_sql)
-    g.add_node("summarize",   summarize)
-    g.add_node("fatal_error", _fatal_error)
+    g.add_node("fetch_schema",  fetch_schema)
+    g.add_node("select_tables", select_tables)
+    g.add_node("generate_sql",  generate_sql)
+    g.add_node("execute_sql",   execute_sql)
+    g.add_node("fix_sql",       fix_sql)
+    g.add_node("summarize",     summarize)
+    g.add_node("fatal_error",   _fatal_error)
 
     # Static edges
     g.set_entry_point("fetch_schema")
-    g.add_edge("fetch_schema",  "generate_sql")
+    g.add_edge("fetch_schema",  "select_tables")
+    g.add_edge("select_tables", "generate_sql")
     g.add_edge("generate_sql",  "execute_sql")
     g.add_edge("fix_sql",       "execute_sql")   # retry loop
     g.add_edge("summarize",     END)
@@ -82,7 +88,7 @@ def build_graph():
     # Conditional edge after execute_sql
     g.add_conditional_edges(
         "execute_sql",
-        route_after_execute,           # routing function
+        route_after_execute,
         {
             "summarize":    "summarize",
             "fix_sql":      "fix_sql",
@@ -102,22 +108,25 @@ agent_graph = build_graph().compile()
 flowchart TD
     START([START]) --> fetch_schema
 
-    fetch_schema["<b>fetch_schema</b>\nnodes.py:61\nLoad DB schema\n(cached 300 s)"]
-    fetch_schema --> generate_sql
+    fetch_schema["<b>fetch_schema</b>\nnodes.py:61\nLoad full schema from DB\n(cached 300 s)\nreturns schema_raw + compact schema_desc"]
+    fetch_schema --> select_tables
 
-    generate_sql["<b>generate_sql</b>\nnodes.py:72\nLLM → SQL_GENERATION prompt\ntemp=0, strip fences"]
+    select_tables["<b>select_tables</b>\nnodes.py:80\nLLM → TABLE_SELECTION prompt\npicks relevant tables\nrewrites schema_desc with full detail"]
+    select_tables --> generate_sql
+
+    generate_sql["<b>generate_sql</b>\nnodes.py:101\nLLM → SQL_GENERATION prompt\ntemp=0, strip fences"]
     generate_sql --> execute_sql
 
-    execute_sql["<b>execute_sql</b>\nnodes.py:81\nValidate FROM clause\nRead-only asyncpg txn\ntimeout 30 s"]
+    execute_sql["<b>execute_sql</b>\nnodes.py:109\nValidate FROM clause\nRead-only asyncpg txn\ntimeout 30 s"]
 
     execute_sql -->|"db_error is None"| summarize
     execute_sql -->|"error ∧ retry_count < max"| fix_sql
     execute_sql -->|"error ∧ retry_count ≥ max"| fatal_error
 
-    fix_sql["<b>fix_sql</b>\nnodes.py:99\nLLM → SQL_FIX prompt\nretry_count += 1"]
+    fix_sql["<b>fix_sql</b>\nnodes.py:127\nLLM → SQL_FIX prompt\nretry_count += 1"]
     fix_sql --> execute_sql
 
-    summarize["<b>summarize</b>\nnodes.py:110\nLLM → SUMMARIZE prompt\nsample ≤ 20 rows"]
+    summarize["<b>summarize</b>\nnodes.py:138\nLLM → SUMMARIZE prompt\nsample ≤ 20 rows"]
     summarize --> END([END])
 
     fatal_error["<b>fatal_error</b>\ngraph.py:14\nlog + raise RuntimeError\n→ HTTP 500"]
@@ -134,15 +143,53 @@ flowchart TD
 async def fetch_schema(state, config) -> dict:
     full_schema = await get_schema_for_agent()   # db.py — cached 300 s
     tc = state.get("table_context")
-    schema = filter_by_table_context(full_schema, tc) if tc else full_schema
-    return {"schema_desc": _schema_text(schema)}
+    schema = (
+        ({t: c for t, c in full_schema.items() if t in tc} or full_schema)
+        if tc else full_schema
+    )
+    minimal_lines = [
+        f"{table}({', '.join(c[0] for c in cols)})"
+        for table, cols in schema.items()
+    ]
+    return {"schema_raw": schema, "schema_desc": "\n".join(minimal_lines)}
 ```
 
-- Calls `db.get_schema_for_agent()` which queries `information_schema` and samples up to 8 distinct values per text column so the LLM has data examples
-- Filters to `table_context` tables if provided (falls back to full schema if none of the named tables exist)
-- `_schema_text()` formats the result as `table(col type -- values: [...], ...)` strings
+- Calls `db.get_schema_for_agent()` which queries `information_schema` and samples up to 8 distinct values per text column
+- If `table_context` is provided (by the user via the UI or API), pre-filters to those tables before `select_tables` runs
+- Stores the full schema in `schema_raw` for `select_tables` to filter later
+- `schema_desc` at this point is **compact** (`table(col, col, ...)`) — just enough for the table selection prompt; full detail is added by `select_tables`
 
-### `generate_sql` — `nodes.py:72`
+### `select_tables` — `nodes.py:80`
+
+```python
+async def select_tables(state, config) -> dict:
+    prompt = TABLE_SELECTION.format(
+        table_list=state["schema_desc"],   # compact listing from fetch_schema
+        question=state["question"],
+    )
+    raw, elapsed = await _timed_llm_complete(config, prompt)
+    try:
+        selected = json.loads(raw)
+        if not isinstance(selected, list):
+            raise ValueError("expected a JSON array")
+    except (json.JSONDecodeError, ValueError):
+        selected = list(state["schema_raw"].keys())   # fallback: all tables
+
+    filtered = {t: c for t, c in state["schema_raw"].items() if t in selected}
+    if not filtered:
+        filtered = state["schema_raw"]
+
+    log.info("tables_selected", selected=selected, latency_ms=elapsed)
+    return {"schema_desc": _schema_text(filtered)}
+```
+
+- Sends the compact table list to the LLM with the `TABLE_SELECTION` prompt
+- LLM returns a JSON array of table names, e.g. `["orders", "customers"]`
+- Filters `schema_raw` to selected tables and rebuilds `schema_desc` with **full detail** (column types + sample values) for `generate_sql`
+- Fallback: if LLM output is unparseable or the filter yields nothing, uses all tables (safe, matches old behaviour)
+- Logs `tables_selected` with the chosen table names
+
+### `generate_sql` — `nodes.py:101`
 
 ```python
 async def generate_sql(state, config) -> dict:
@@ -256,7 +303,15 @@ execute_sql (fail, retry_count=0) → fix_sql → execute_sql (fail, retry_count
 
 ## Prompts
 
-All three prompts are defined in `graph/prompts.py` as plain f-string templates.
+All prompts are defined in `graph/prompts.py` as plain f-string templates.
+
+### `TABLE_SELECTION`
+
+Used by `select_tables`. Supplies:
+- `{table_list}` — compact `table(col, col, ...)` listing (no types or samples — keeps the prompt small)
+- `{question}` — the user's question
+
+Returns a JSON array of table names. Key rules: include any table that _might_ be needed; if unsure, include rather than exclude; output only the JSON array with no explanation.
 
 ### `SQL_GENERATION`
 
