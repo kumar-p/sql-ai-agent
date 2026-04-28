@@ -25,6 +25,10 @@ Authentication uses the `X-API-Key` header. Set `api_key` in settings to enable 
 
 ## LangGraph Agent
 
+> For full detail on nodes, prompts, routing, and extension patterns see [langgraph.md](langgraph.md).
+
+
+
 ### Agent State
 
 Defined in `graph/state.py` as a `TypedDict`:
