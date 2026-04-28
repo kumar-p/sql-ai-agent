@@ -1,0 +1,39 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "SQL Data Agent — FastAPI backend with LLM-agnostic SQL generation"
+requires-python = ">=3.14"
+dependencies = [
+    "asyncpg>=0.31.0",
+    "fastapi>=0.136.1",
+    "openai>=2.32.0",
+    "opentelemetry-api>=1.41.1",
+    "opentelemetry-instrumentation-asyncpg>=0.62b1",
+    "opentelemetry-instrumentation-fastapi>=0.62b1",
+    "opentelemetry-sdk>=1.41.1",
+    "pydantic>=2.13.3",
+    "pydantic-settings>=2.14.0",
+    "slowapi>=0.1.9",
+    "structlog>=25.5.0",
+    "uvicorn[standard]>=0.46.0",
+]
+
+[dependency-groups]
+azure = [
+    "azure-identity>=1.25.3",
+    "azure-keyvault-secrets>=4.11.0",
+    "azure-monitor-opentelemetry-exporter>=1.0.0b45",
+]
+dev = [
+    "deepeval>=3.9.8",
+    "pytest>=9.0.3",
+    "pytest-asyncio>=1.3.0",
+    "ruff>=0.15.12",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ty.environment]
+python = ".venv"

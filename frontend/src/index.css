@@ -1,0 +1,88 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: oklch(0.09 0.018 255);
+  --surface: oklch(0.13 0.016 255);
+  --surface2: oklch(0.16 0.014 255);
+  --border: oklch(0.22 0.014 255);
+  --border-light: oklch(0.28 0.012 255);
+  --accent: oklch(0.76 0.17 195);
+  --accent-dim: oklch(0.76 0.17 195 / 0.12);
+  --accent2: oklch(0.74 0.15 285);
+  --accent2-dim: oklch(0.74 0.15 285 / 0.12);
+  --green: oklch(0.75 0.16 148);
+  --green-dim: oklch(0.75 0.16 148 / 0.1);
+  --yellow: oklch(0.82 0.16 85);
+  --red: oklch(0.68 0.2 25);
+  --text: oklch(0.93 0.008 255);
+  --text-muted: oklch(0.52 0.014 255);
+  --text-faint: oklch(0.32 0.012 255);
+  --sidebar-w: 260px;
+  --font-ui: 'Space Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+html, body, #root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Dot grid background */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: radial-gradient(circle, oklch(0.3 0.02 255 / 0.35) 1px, transparent 1px);
+  background-size: 28px 28px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--border-light); }
+
+/* Reusable utilities */
+.section-label {
+  font-size: 10px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Syntax highlight */
+.kw { color: var(--accent2); font-weight: 600; }
+.fn { color: var(--accent); }
+.str { color: var(--green); }
+.num { color: var(--yellow); }
+.cmt { color: var(--text-faint); font-style: italic; }
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.35; }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
