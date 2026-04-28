@@ -7,6 +7,7 @@ class AgentState(TypedDict):
     table_context: list[str] | None
 
     # ── Populated by fetch_schema ─────────────────────────────────────────────
+    schema_raw: dict   # {table: [(col, dtype, samples)]} — full detail for select_tables
     schema_desc: str
 
     # ── Populated by generate_sql / fix_sql ───────────────────────────────────

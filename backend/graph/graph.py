@@ -4,7 +4,7 @@ import structlog
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, StateGraph
 
-from graph.nodes import execute_sql, fetch_schema, fix_sql, generate_sql, summarize
+from graph.nodes import execute_sql, fetch_schema, fix_sql, generate_sql, select_tables, summarize
 from graph.routing import route_after_execute
 from graph.state import AgentState
 
@@ -22,6 +22,7 @@ def build_graph():  # ty cannot resolve LangGraph's StateLike generic bound
     g = StateGraph(AgentState)  # ty: ignore[invalid-argument-type]
 
     g.add_node("fetch_schema", fetch_schema)
+    g.add_node("select_tables", select_tables)
     g.add_node("generate_sql", generate_sql)
     g.add_node("execute_sql", execute_sql)
     g.add_node("fix_sql", fix_sql)
@@ -29,7 +30,8 @@ def build_graph():  # ty cannot resolve LangGraph's StateLike generic bound
     g.add_node("fatal_error", _fatal_error)
 
     g.set_entry_point("fetch_schema")
-    g.add_edge("fetch_schema", "generate_sql")
+    g.add_edge("fetch_schema", "select_tables")
+    g.add_edge("select_tables", "generate_sql")
     g.add_edge("generate_sql", "execute_sql")
     g.add_conditional_edges(
         "execute_sql",

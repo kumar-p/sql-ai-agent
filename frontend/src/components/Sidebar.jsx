@@ -1,4 +1,4 @@
-export default function Sidebar({ tables, schemaLoading, history, onSelectHistory, onClear }) {
+export default function Sidebar({ tables, schemaLoading, history, onSelectHistory, onClear, selectedTables, onToggleTable, onClearTables }) {
   const tableNames = Object.keys(tables)
 
   return (
@@ -26,8 +26,23 @@ export default function Sidebar({ tables, schemaLoading, history, onSelectHistor
 
       {/* Schema tables */}
       <div style={{ padding: '14px 12px', borderBottom: '1px solid var(--border)' }}>
-        <div className="section-label" style={{ marginBottom: 8, paddingLeft: 4 }}>
-          Tables {schemaLoading && <span style={{ color: 'var(--accent)', animation: 'pulse 1s ease infinite', display: 'inline-block' }}>…</span>}
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8, paddingLeft: 4 }}>
+          <span className="section-label" style={{ flex: 1 }}>
+            Tables {schemaLoading && <span style={{ color: 'var(--accent)', animation: 'pulse 1s ease infinite', display: 'inline-block' }}>…</span>}
+          </span>
+          {selectedTables?.size > 0 && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <span style={{ fontSize: 10, color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>
+                {selectedTables.size} selected
+              </span>
+              <button
+                onClick={onClearTables}
+                style={{ fontSize: 10, color: 'var(--text-faint)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-mono)', padding: '1px 3px', borderRadius: 3 }}
+                onMouseEnter={e => e.currentTarget.style.color = 'var(--red)'}
+                onMouseLeave={e => e.currentTarget.style.color = 'var(--text-faint)'}
+              >clear</button>
+            </span>
+          )}
         </div>
         {schemaLoading ? (
           <div style={{ color: 'var(--text-faint)', fontSize: 11, fontFamily: 'var(--font-mono)', padding: '4px' }}>Loading schema…</div>
@@ -35,19 +50,39 @@ export default function Sidebar({ tables, schemaLoading, history, onSelectHistor
           <div style={{ color: 'var(--text-faint)', fontSize: 11, fontFamily: 'var(--font-mono)', padding: '4px' }}>No tables found</div>
         ) : (
           <div style={{ maxHeight: 180, overflowY: 'auto' }}>
-            {tableNames.map(t => (
-              <div key={t} style={{
-                display: 'flex', alignItems: 'center', gap: 8,
-                padding: '6px 10px', borderRadius: 6, marginBottom: 2,
-                color: 'var(--text-muted)', fontSize: 12, fontFamily: 'var(--font-mono)',
-              }}>
-                <span style={{ color: 'var(--accent)', fontSize: 10 }}>▸</span>
-                <span>{t}</span>
-                <span style={{ color: 'var(--text-faint)', fontSize: 10, marginLeft: 'auto' }}>
-                  {tables[t].length} cols
-                </span>
-              </div>
-            ))}
+            {tableNames.map(t => {
+              const isSelected = selectedTables?.has(t)
+              return (
+                <div
+                  key={t}
+                  onClick={() => onToggleTable(t)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8,
+                    padding: '6px 10px', borderRadius: 6, marginBottom: 2,
+                    cursor: 'pointer', transition: 'all 0.15s',
+                    fontSize: 12, fontFamily: 'var(--font-mono)',
+                    color: isSelected ? 'var(--text)' : 'var(--text-muted)',
+                    background: isSelected ? 'oklch(0.76 0.17 195 / 0.1)' : 'transparent',
+                    borderLeft: isSelected ? '2px solid var(--accent)' : '2px solid transparent',
+                  }}
+                  onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = 'var(--surface2)' }}
+                  onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = 'transparent' }}
+                >
+                  <span style={{ color: isSelected ? 'var(--accent)' : 'var(--accent)', fontSize: 10, flexShrink: 0 }}>
+                    {isSelected ? '✓' : '▸'}
+                  </span>
+                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t}</span>
+                  <span style={{ color: 'var(--text-faint)', fontSize: 10, flexShrink: 0 }}>
+                    {tables[t].length} cols
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {!schemaLoading && tableNames.length > 0 && (
+          <div style={{ paddingLeft: 4, marginTop: 6, fontSize: 10, color: 'var(--text-faint)', fontFamily: 'var(--font-mono)' }}>
+            click to filter query scope
           </div>
         )}
       </div>

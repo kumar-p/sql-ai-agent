@@ -1,3 +1,19 @@
+TABLE_SELECTION = """\
+You are a database assistant. Given the list of available tables and the user's question, \
+return ONLY the names of the tables needed to answer the question.
+
+Available tables:
+{table_list}
+
+Question: {question}
+
+Rules:
+- Output a JSON array of table name strings, e.g. ["orders", "customers"]
+- Include only tables that are directly needed (for SELECT, JOIN, or WHERE clauses)
+- If unsure whether a table is needed, include it rather than exclude it
+- Output ONLY the JSON array, no explanation, no markdown fences\
+"""
+
 SQL_GENERATION = """\
 You are a PostgreSQL expert. Given the database schema below, write a single SQL query \
 that answers the user's question.

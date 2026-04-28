@@ -7,7 +7,7 @@ import structlog
 from langchain_core.runnables import RunnableConfig
 
 from db import execute_query, get_schema_for_agent
-from graph.prompts import SQL_FIX, SQL_GENERATION, SUMMARIZE
+from graph.prompts import SQL_FIX, SQL_GENERATION, SUMMARIZE, TABLE_SELECTION
 from graph.state import AgentState
 from llm import LLMClient
 
@@ -66,7 +66,36 @@ async def fetch_schema(state: AgentState, config: RunnableConfig) -> dict[str, A
         if tc
         else full_schema
     )
-    return {"schema_desc": _schema_text(schema)}
+    # Compact listing — table(col, col, ...) — fed to TABLE_SELECTION prompt
+    minimal_lines = [
+        f"{table}({', '.join(c[0] for c in cols)})"
+        for table, cols in schema.items()
+    ]
+    return {
+        "schema_raw": schema,
+        "schema_desc": "\n".join(minimal_lines),
+    }
+
+
+async def select_tables(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+    prompt = TABLE_SELECTION.format(
+        table_list=state["schema_desc"],
+        question=state["question"],
+    )
+    raw, elapsed = await _timed_llm_complete(config, prompt)
+    try:
+        selected = json.loads(raw)
+        if not isinstance(selected, list):
+            raise ValueError("expected a JSON array")
+    except (json.JSONDecodeError, ValueError):
+        selected = list(state["schema_raw"].keys())
+
+    filtered = {t: c for t, c in state["schema_raw"].items() if t in selected}
+    if not filtered:
+        filtered = state["schema_raw"]
+
+    log.info("tables_selected", selected=selected, latency_ms=elapsed)
+    return {"schema_desc": _schema_text(filtered)}
 
 
 async def generate_sql(state: AgentState, config: RunnableConfig) -> dict[str, Any]:

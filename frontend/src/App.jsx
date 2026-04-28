@@ -14,6 +14,7 @@ export default function App() {
   const [queries, setQueries] = useState([])
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(false)
+  const [selectedTables, setSelectedTables] = useState(new Set())
 
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
@@ -33,6 +34,14 @@ export default function App() {
     }
   }, [queries, loading])
 
+  const toggleTable = useCallback((name) => {
+    setSelectedTables(prev => {
+      const next = new Set(prev)
+      next.has(name) ? next.delete(name) : next.add(name)
+      return next
+    })
+  }, [])
+
   const submit = useCallback(async (question) => {
     if (!question.trim() || loading) return
     setInput('')
@@ -42,7 +51,8 @@ export default function App() {
     setQueries(q => [...q, { id, question, loading: true }])
 
     try {
-      const result = await queryAgent(question)
+      const tableContext = selectedTables.size > 0 ? Array.from(selectedTables) : null
+      const result = await queryAgent(question, tableContext)
       const item = { id, question, ...result }
       setQueries(q => q.map(x => x.id === id ? item : x))
       setHistory(h => [item, ...h].slice(0, 30))
@@ -55,7 +65,7 @@ export default function App() {
 
     setLoading(false)
     inputRef.current?.focus()
-  }, [loading])
+  }, [loading, selectedTables])
 
   const handleKey = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -82,6 +92,9 @@ export default function App() {
         history={history}
         onSelectHistory={handleHistorySelect}
         onClear={() => setHistory([])}
+        selectedTables={selectedTables}
+        onToggleTable={toggleTable}
+        onClearTables={() => setSelectedTables(new Set())}
       />
 
       {/* Main */}
