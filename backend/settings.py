@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     rate_limit_schema: str = "60/minute"
 
     # Agent behaviour
-    agent_max_retries: int = 1
+    agent_max_retries: int = 2
 
     # OpenTelemetry — exporter is swappable via OTEL_EXPORTER env var
     otel_exporter: Literal["console", "azure"] = "console"

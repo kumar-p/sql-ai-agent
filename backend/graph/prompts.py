@@ -29,8 +29,9 @@ Rules:
 - Write valid PostgreSQL syntax.
 - Do not use SELECT *; always name columns explicitly.
 - Add a LIMIT 100 unless the question specifically asks for all rows.
-- When using UNION or UNION ALL, wrap each member query in parentheses if it contains \
-ORDER BY or LIMIT.\
+- When using UNION or UNION ALL, ALWAYS wrap every SELECT member in parentheses: \
+(SELECT ...) UNION ALL (SELECT ...). Never write a bare SELECT directly before or after UNION/UNION ALL.
+- Do not use multiple separate statements separated by semicolons; use a single statement.\
 """
 
 SQL_FIX = """\
@@ -45,7 +46,12 @@ Database schema for reference:
 {schema_desc}
 
 Rewrite the query to fix the error. Output ONLY the corrected SQL, no explanation, \
-no markdown fences.\
+no markdown fences.
+
+Additional rules:
+- Do not use multiple statements separated by semicolons; use a single statement.
+- When using UNION or UNION ALL, ALWAYS wrap every SELECT member in parentheses: \
+(SELECT ...) UNION ALL (SELECT ...).\
 """
 
 SUMMARIZE = """\
@@ -55,5 +61,8 @@ The SQL query returned {row_count} row(s). Here is a sample of the data:
 {rows_json}
 
 Write 1-2 sentences in plain English that directly answer the user's question using \
-the actual numbers and values from the data. Be specific and concise.\
+the actual numbers and values from the data. Be specific and concise.
+- If the user asked for proportions or percentages, report those — do not also report absolute counts.
+- If the user asked for counts, report those — do not also report percentages.
+- Report only the metric the user asked for.\
 """

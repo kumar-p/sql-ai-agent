@@ -13,6 +13,7 @@ from deepeval.models import DeepEvalBaseLLM
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams
 
 from agent import run_query
+from db import get_schema
 from llm import get_client, get_eval_client
 
 
@@ -75,8 +76,8 @@ def _summary_test_case(question: str, result: dict) -> LLMTestCase:
     )
 
 
-def _sql_test_case(question: str, sql: str) -> LLMTestCase:
-    return LLMTestCase(input=question, actual_output=sql)
+def _sql_test_case(question: str, sql: str, schema_context: list[str]) -> LLMTestCase:
+    return LLMTestCase(input=question, actual_output=sql, context=schema_context)
 
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
@@ -113,22 +114,31 @@ async def test_faithfulness(question, llm_client, judge):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("question", QUERIES, ids=lambda q: q[:60])
 async def test_sql_correctness(question, llm_client, judge):
-    """SQL must reference the correct table and columns and logically answer the question."""
+    """SQL must reference only real tables/columns and logically answer the question."""
     result = await run_query(question, llm_client)
+
+    # Build schema context from the live DB so the judge knows valid table/column names
+    tables = await get_schema()
+    schema_context = [f"{t}: {', '.join(cols)}" for t, cols in tables.items()]
+
     metric = GEval(
         name="SQL Correctness",
         criteria=(
             "The SQL query must: "
-            "(1) reference only the table 'ncr_ride_bookings' and columns that exist in its schema, "
-            "(2) include a FROM clause with the correct table name, "
+            "(1) reference only tables and columns that exist in the database schema provided in the context, "
+            "(2) include a FROM clause with a valid table name from the schema, "
             "(3) logically answer the user's question using valid PostgreSQL syntax."
         ),
-        evaluation_params=[LLMTestCaseParams.INPUT, LLMTestCaseParams.ACTUAL_OUTPUT],
+        evaluation_params=[
+            LLMTestCaseParams.INPUT,
+            LLMTestCaseParams.ACTUAL_OUTPUT,
+            LLMTestCaseParams.CONTEXT,
+        ],
         model=judge,
         threshold=0.7,
         verbose_mode=True,
     )
-    test_case = _sql_test_case(question, result["sql"])
+    test_case = _sql_test_case(question, result["sql"], schema_context)
     await metric.a_measure(test_case)
     assert metric.score is not None, "metric.score was not populated by a_measure()"
     assert metric.score >= metric.threshold, (
