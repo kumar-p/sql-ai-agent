@@ -66,6 +66,7 @@ For production deployment (Azure Key Vault, OpenTelemetry, Docker), see [docs/pr
 | [docs/frontend.md](docs/frontend.md) | Component tree, state management, chart detection |
 | [docs/data-flow.md](docs/data-flow.md) | End-to-end request sequence, retry logic, error handling |
 | [docs/azure-deployment.md](docs/azure-deployment.md) | Step-by-step Azure deployment (Container Apps + PostgreSQL) |
+| [docs/testing.md](docs/testing.md) | Unit tests and LLM eval tests — setup, metrics, adding cases |
 
 ## Tech Stack
 
